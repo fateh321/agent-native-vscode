@@ -55,6 +55,32 @@ class PlaceNewChatTests(unittest.TestCase):
         self.assertEqual(self.projects(), chosen)
         self.assertFalse((self.data / 'project-snapshots').exists())
 
+    def test_an_agent_s_own_session_waits_for_the_refresh(self):
+        self.write('index', {str(n): {'cwd': '/work/alpha', 'first_prompt': p} for n, p in enumerate(
+            ('Claude: parent_session_id=12345678 check this', '[Claude->Codex] review it'))})
+        self.assertEqual([self.place('0'), self.place('1')], [False, False])
+        self.assertFalse((self.data / 'projects.json').exists())
+
+    def test_the_transcript_says_how_the_folder_is_spelled(self):
+        for name, rows in (('claude', [{'type': 'mode'}, {'type': 'user', 'cwd': '/work/Caf\u00e9'}, {'type': 'user', 'cwd': '/elsewhere'}]),
+                           ('codex', [{'type': 'session_meta', 'payload': {'cwd': '/work/Caf\u00e9'}}])):
+            transcript = self.data / f'{name}.jsonl'
+            transcript.write_text('not json\n[1]\n' + ''.join(json.dumps(r) + '\n' for r in rows))
+            index = {'old': {'cwd': '/work/Caf\u00e9', 'node': 'mac'}, 'new': {'cwd': '/work/cafe\u0301', 'node': 'mac'}}
+            self.write('index', index)
+            self.write('projects', workspace_groups.seed_projects({'old': index['old']}, {'projects': [], 'assignments': {}}))
+            self.assertTrue(workspace_groups.place('new', self.data, str(transcript)), name)
+            self.assertEqual(len(self.projects()['projects']), 1, name)
+        for missing in ('', str(self.data / 'none.jsonl')):
+            self.assertEqual(workspace_groups.recorded_folder(missing), '')
+
+    def test_a_chat_with_nothing_to_place_does_not_wait_for_the_lock(self):
+        self.write('projects', {'projects': [], 'assignments': {'new': 'mine'}})
+        self.write('index', {'agent': {'cwd': '/work/alpha', 'first_prompt': 'Claude: check'}, 'scratch': {'cwd': '/tmp/x'}, 'none': {}, 'child': {'is_child': True}})
+        with patch.object(workspace_groups.projects_store, 'locked', side_effect=AssertionError('waited')):
+            for key in ('new', 'agent', 'scratch', 'none', 'child', 'unknown'):
+                self.assertFalse(self.place(key), key)
+
     def test_no_folder_or_a_temporary_one_gives_no_project(self):
         self.write('index', {'new': {'cwd': '/'}, 'scratch': {'cwd': '/private/tmp/x'}})
         self.assertFalse(self.place())

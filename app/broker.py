@@ -3235,6 +3235,7 @@ class Broker:
         if run['provider'] == 'claude' and (run.get('quota_failover') or run.get('quota_failover_from')) and path and Path(path).is_file():
             import indexer
             native_chat = indexer.parse_claude(path)
+        transcript = path
         # Bind identity and provenance on both index and cleaned projection. The
         # raw run journal remains the authoritative rich timeline.
         with stream.LOCK:
@@ -3258,7 +3259,7 @@ class Broker:
             return  # The synced transcript has the folder's real path, which can differ from the one typed here.
         try:
             # The chat enters the list now, so it enters its project now, not at the next refresh.
-            workspace_groups.place(run['key'], Path(stream.INDEX).parent)
+            workspace_groups.place(run['key'], Path(stream.INDEX).parent, transcript)
         except Exception as exc:
             print(f"run {run['id']}: chat not placed in a project: {type(exc).__name__}: {exc}")
 

@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 import projects_store
 
 from automation import effective_projects
+from indexer import started_by_agent
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'data')
@@ -92,17 +93,48 @@ def _load(data, name, default):
         return default
 
 
-def place(key, data=None):
+def recorded_folder(transcript):
+    """The folder a transcript names, or ''. Its spelling can differ from the one a chat was started with
+    (letter case, accents, links), and the refresh groups by this one."""
+    try:
+        with open(transcript, errors='ignore') as fh:
+            for _, line in zip(range(100), fh):
+                try:
+                    row = json.loads(line)
+                    folder = row.get('cwd') or (row.get('payload') or {}).get('cwd')
+                except (ValueError, AttributeError):
+                    continue
+                if isinstance(folder, str) and folder:
+                    return folder
+    except OSError:
+        pass
+    return ''
+
+
+def place(key, data=None, transcript=''):
     """Put one newly saved chat in the project of its folder, as the next refresh would. Every other
     chat, and any choice already made for this one, stays as it is. True when something was saved."""
     data = str(data or DATA)
     # With model labeling on (the same test as in pipeline.py) the model groups chats that have no project yet.
     if _load(data, 'config', {}).get('enable_model_labeling') is not False:
         return False
+
+    def settled(projects):
+        return key in projects.get('assignments', {}) or key in projects.get('manual_assignments', [])
+    # Later turns of a chat end here or below, without waiting for the lock. Both files are only ever replaced whole.
+    if settled(_load(data, 'projects', {})):
+        return False
+    chat = _load(data, 'index', {}).get(key)
+    # The refresh files an agent's own session under the chat that started it, or hides it.
+    if not chat or chat.get('is_child') or started_by_agent(chat):
+        return False
+    chat = {**chat, 'cwd': recorded_folder(transcript) or chat.get('cwd')}
+    placed = seed_projects({key: chat}, {'projects': [], 'assignments': {}})
+    if key not in placed['assignments']:
+        return False  # No folder, or a temporary one.
     with projects_store.locked(data):
-        chat = _load(data, 'index', {}).get(key)
         projects = _load(data, 'projects', {'projects': [], 'assignments': {}})
-        if not chat or chat.get('is_child') or key in projects.get('assignments', {}) or key in projects.get('manual_assignments', []):
+        if settled(projects):
             return False
         placed = seed_projects({key: chat}, {**projects, 'assignments': {}, 'workspace_seeds': {}})
         project = placed['assignments'].get(key)
