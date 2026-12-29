@@ -29,6 +29,7 @@ import uuid
 
 import agent_activity
 import attention_watch
+import plan_tool
 import stream
 import workspace_groups
 
@@ -993,6 +994,8 @@ class Broker:
                                   **({'shared_session_from': spec['shared_session_from']} if spec.get('shared_session_from') else {}),
                                   **({'ultracode': True} if spec.get('ultracode') else {}))
         launch['protocol'] = protocol
+        if protocol == 'claude-stream' and launch.get('transport') == 'local':
+            launch['argv'] = [*launch['argv'], *plan_tool.launch_args()]
         if launch.get('transport') == 'local' and spec.get('operation') == 'remote_control':
             # Claude offers Remote Control only under the account's own claude.ai login, never a proxy token or API key.
             launch['env'] = {k: v for k, v in launch['env'].items()
