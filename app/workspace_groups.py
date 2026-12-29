@@ -84,15 +84,42 @@ def seed_projects(index, projects):
     return effective_projects(index, result)
 
 
+def _load(data, name, default):
+    try:
+        with open(os.path.join(data, name + '.json')) as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return default
+
+
+def place(key, data=None):
+    """Put one newly saved chat in the project of its folder, as the next refresh would. Every other
+    chat, and any choice already made for this one, stays as it is. True when something was saved."""
+    data = str(data or DATA)
+    # With model labeling on (the same test as in pipeline.py) the model groups chats that have no project yet.
+    if _load(data, 'config', {}).get('enable_model_labeling') is not False:
+        return False
+    with projects_store.locked(data):
+        chat = _load(data, 'index', {}).get(key)
+        projects = _load(data, 'projects', {'projects': [], 'assignments': {}})
+        if not chat or chat.get('is_child') or key in projects.get('assignments', {}) or key in projects.get('manual_assignments', []):
+            return False
+        placed = seed_projects({key: chat}, {**projects, 'assignments': {}, 'workspace_seeds': {}})
+        project = placed['assignments'].get(key)
+        if not project:
+            return False
+        known = {p['id'] for p in projects['projects']}
+        projects['projects'].extend(p for p in placed['projects'] if p['id'] not in known)
+        projects.setdefault('assignments', {})[key] = project
+        if key in placed['workspace_seeds']:
+            projects.setdefault('workspace_seeds', {})[key] = project
+        projects_store.save(data, projects)
+        return True
+
+
 def main():
-    def load(name, default):
-        try:
-            with open(os.path.join(DATA, name + '.json')) as fh:
-                return json.load(fh)
-        except FileNotFoundError:
-            return default
     with projects_store.locked(DATA):
-        result = seed_projects(load('index', {}), load('projects', {'projects': [], 'assignments': {}}))
+        result = seed_projects(_load(DATA, 'index', {}), _load(DATA, 'projects', {'projects': [], 'assignments': {}}))
         projects_store.save(DATA, result)
 
 
