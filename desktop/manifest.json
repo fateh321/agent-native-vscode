@@ -12,7 +12,7 @@
   "integration/extension/artifact-preview.cjs": "f6f7275507c1335e72597cb269337b46992acd3c7399e215b5125441e6af7b39",
   "integration/extension/audio.cjs": "b3b290a785bb15516c45ad794d99a9f7b872e9833cb0393445e68dec61ab3430",
   "integration/extension/bridge.cjs": "4a67923f10908b89935c2fb0f1aff7763ef6e6f5e0072e5191dc1c9f622a3dd9",
-  "integration/extension/build-info.json": "58a1bf9619ab51b40225b8c349017fe625f991077de5b4d84b3fce33a48ab99b",
+  "integration/extension/build-info.json": "0cb0411c4c1b7ed32cc6608a53708e48f4ca2c8e7a80b903a4273f9dcdb77c5d",
   "integration/extension/chat-identity.cjs": "d8b8442429d4b49813740945397f4e09acb1ef1de0ca7db04308c47ca03ee44b",
   "integration/extension/chat-references.cjs": "9534b6ad4a4a5a0ec6e4aefcf1e1703b015859e9069cf5f2c20ada16e6c97da6",
   "integration/extension/document-assets.cjs": "9e445ce7c5fe5781e16e6e908f2ef5c8e33e8d2ca23fb3e92304fb60199ac789",
@@ -250,7 +250,7 @@
   "integration/ui/src/chat/activitySummary.test.ts": "d00651ce66122f1158cf0f830626b4b9278185e891fc93b4560d81c82115d067",
   "integration/ui/src/chat/agent-map.css": "74ad1912cc1693aeb9561817292d690364cfe1d0b6be7b4ae6e19c55b9081417",
   "integration/ui/src/chat/authRecovery.js": "49eda04669f7d4072e7702f647a7bbb72c337fbe8ff75d9bc110f510534f85be",
-  "integration/ui/src/chat/chat.css": "ca3cc46189fbfe7499c91b57bae4a420d6516c1d866e1edcd802a3f4f4f3ef13",
+  "integration/ui/src/chat/chat.css": "c33ed87a4bb19343c554b73e7b97686af010335c2a219915040f4d3ee00f3056",
   "integration/ui/src/chat/clusterHistory.ts": "5a6e6c23a7a8ee82e006e78c71e81b61cad25211aeabed56c3ce9184659281b7",
   "integration/ui/src/chat/composerHeight.test.ts": "3d4c3d65dcd1da9f2b0016c996ae8370aec9eb34439fd12f91a1391077ecead5",
   "integration/ui/src/chat/composerHeight.ts": "6c76b0af4e5b855c561963c3b9cc2bfa44d0963d83d2472cb2ba94d76f8dd6ae",
@@ -311,7 +311,7 @@
   "integration/ui/src/native/document.ts": "3005ecff86497371ca0dd2febcacc3f923d0c30833a1eb3eb350f40e8ed56f43",
   "integration/ui/src/native/documentImageSource.test.ts": "7e08b6fa9e51f7d6525a1f1b0c038ec57ee583a2369ccdbffd666025dc19aacf",
   "integration/ui/src/native/documentImageSource.ts": "5d53ec6751942a4693feb4e667f3115439b3baa29571dec4f7425a9c0bec53fa",
-  "integration/ui/src/native/main.tsx": "92453b1925ba4205bc7aa5fd3dd9b42128343f207d5293deee7192366bb97934",
+  "integration/ui/src/native/main.tsx": "988308d091bbdcb5ce5e55ac013a95663039b669f39826616c332a1a027e5284",
   "integration/ui/src/native/mathExtensions.test.ts": "f47dc73e329c0a98402bbd13895b717f5810f99abbd1eb9b7dd370e6a7037fa2",
   "integration/ui/src/native/mathExtensions.ts": "f7d40d7bb78e2bce3db91461b0057ec353936651ba81e1079f28b77ad1a0a0f4",
   "integration/ui/src/native/native.css": "9b7b680fd4faff775339b07de375d2ceebb2deb731b4cb54850bd38a1d9758f5",
@@ -471,5 +471,5 @@
   "native-additions/src/vs/workbench/contrib/webview/browser/libraryDragSource.ts": "7b4580989bdd8d6fccbb3651ae4046fdcdea1b16abb80556ce4b4b3adcf83fb6",
   "upstream-LICENSE.txt": "cce33203a80863c22499035b1cfb6aba5df5f02e4ea2669cf5bc5730c1864236",
   "upstream-ThirdPartyNotices.txt": "51b3fd6b279f33c324ba7d32ed9f8849bb51cc2d7c61eaf13c2e8eba5efdd523",
-  "upstream.patch": "0bebd4ec89dcb1c6a34d354eef92e15037a4e9a6d9b61016e931a95cd447e42d"
+  "upstream.patch": "e31a07c5420754dce99bee5a6869e43c1d01ebb43d0cb497be6961d40755ee21"
 }
