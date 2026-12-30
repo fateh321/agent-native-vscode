@@ -71,8 +71,9 @@ class PlanToolTests(unittest.TestCase):
             return broker.Broker._launch(owner, {'provider': provider, 'cwd': '/work', 'host_id': host})['argv']
 
     def test_only_claude_chats_on_this_computer_get_the_tool(self):
-        self.assertEqual(self.launched('claude', 'mac', 'local'), ['cli', *plan_tool.launch_args()])
-        self.assertEqual(self.launched('codex', 'mac', 'local'), ['cli'])
+        plan = plan_tool.launch_args()
+        self.assertEqual(self.launched('claude', 'mac', 'local')[:1 + len(plan)], ['cli', *plan])
+        self.assertFalse(any('plan_tool' in value for value in self.launched('codex', 'mac', 'local')))
         self.assertEqual(self.launched('claude', 'cluster', 'ssh'), ['cli'])
 
 

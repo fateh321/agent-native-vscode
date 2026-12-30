@@ -81,7 +81,7 @@ class LaunchRoutingTests(unittest.TestCase):
         self.assertEqual(launch['argv'][1:3], ['-c', 'model_provider="codex-lb"'])
         self.assertIn('model_providers.codex-lb.base_url="http://127.0.0.1:2455/backend-api/codex"', launch['argv'])
         self.assertIn('model_providers.codex-lb.requires_openai_auth=false', launch['argv'])
-        self.assertEqual(launch['argv'][-3:], ['app-server', '--listen', 'stdio://'])
+        self.assertEqual(launch['argv'][-5:-1], ['app-server', '--listen', 'stdio://', '-c'])  # then the ChatGPT tool
         override = next(arg for arg in launch['argv'] if arg.startswith('model_catalog_json='))
         catalog_file = Path(json.loads(override.split('=', 1)[1]))
         self.assertEqual(catalog_file.parent, self.obj.store.root)

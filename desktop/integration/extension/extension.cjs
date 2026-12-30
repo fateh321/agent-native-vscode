@@ -91,6 +91,7 @@ function activate(context){
  const showError=e=>vscode.window.showErrorMessage(e.message||String(e));
  const trusted=createWorkspaceTrustGuard(vscode,showError);
  const notificationPoller=require('./notifications.cjs').create({vscode,api,canAct:()=>vscode.workspace.isTrusted});notificationPoller.start();context.subscriptions.push({dispose:()=>notificationPoller.stop()});
+ const chatgpt=require('./chatgpt.cjs').create({vscode,request:(p,b)=>bridge.request(base(),p,b)});chatgpt.start();context.subscriptions.push({dispose:()=>chatgpt.stop()});
  if(preferences.openDefault==='preview')preferences.openDefault='tab';
  if(!preferences.interfaceScaleVersion){preferences={...preferences,fontSize:14,interfaceScaleVersion:1};void context.globalState.update('preferences',preferences).catch(showError);}
  void require('./interface-scale.cjs').apply(vscode,preferences.fontSize).catch(showError);

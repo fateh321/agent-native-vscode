@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 
+import chatgpt_tool
 import plan_tool
 
 LABEL_MAX = 140
@@ -149,7 +150,9 @@ def label(name, data):
              'SendUserFile': ('Sent a file', 'Sending a file'), 'SendMessage': ('Sent a message', 'Sending a message'),
              'TaskStop': ('Stopped a background task', 'Stopping a background task'), 'KillShell': ('Stopped a background task', 'Stopping a background task'),
              'TaskOutput': ('Checked a background task', 'Checking a background task'), 'BashOutput': ('Checked a background task', 'Checking a background task'),
-             'EnterPlanMode': ('Started planning', 'Starting a plan'), 'ExitPlanMode': ('Proposed a plan', 'Proposing a plan')}
+             'EnterPlanMode': ('Started planning', 'Starting a plan'), 'ExitPlanMode': ('Proposed a plan', 'Proposing a plan'),
+             chatgpt_tool.ASK: ('Asked ChatGPT', 'Asking ChatGPT'), chatgpt_tool.READ: ('Read ChatGPT’s answer', 'Reading ChatGPT’s answer'),
+             chatgpt_tool.USE: ('Switched to your ChatGPT chat', 'Opening your ChatGPT chat')}
     if name in fixed:
         return fixed[name]
     if name == 'Monitor':

@@ -658,6 +658,7 @@
   "enabledApiProposals": [
     "fileSearchProvider2",
     "textSearchProvider2",
-    "textSearchComplete2"
+    "textSearchComplete2",
+    "browser"
   ]
 }
