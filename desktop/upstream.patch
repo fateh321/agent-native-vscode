@@ -3297,6 +3297,50 @@ index d46ad101a73..d7760ba8824 100644
  	) {
  		super();
  
+diff --git a/src/vs/workbench/contrib/browserView/electron-browser/features/browserPermissionsFeature.ts b/src/vs/workbench/contrib/browserView/electron-browser/features/browserPermissionsFeature.ts
+index dc8a9956881..7c20c1ee24e 100644
+--- a/src/vs/workbench/contrib/browserView/electron-browser/features/browserPermissionsFeature.ts
++++ b/src/vs/workbench/contrib/browserView/electron-browser/features/browserPermissionsFeature.ts
+@@ -14,7 +14,7 @@ import { ServicesAccessor } from '../../../../../platform/instantiation/common/i
+ import { IQuickInputButton, IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
+ import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
+ import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+-import { IBrowserViewDeviceRequest, BrowserViewCommandId } from '../../../../../platform/browserView/common/browserView.js';
++import { IBrowserViewDeviceRequest, IBrowserViewPermissionRequestEvent, BrowserViewCommandId } from '../../../../../platform/browserView/common/browserView.js';
+ import {
+ 	ALL_PERMISSION_CATEGORIES,
+ 	BrowserDeviceType,
+@@ -67,13 +67,7 @@ export class BrowserPermissionsFeature extends BrowserEditorContribution {
+ 		this._modelDisposables.clear();
+ 		this._model = this.editor.model!;
+ 		this._permissions = this._model.permissions;
+-		this._modelDisposables.add(this._model.onDidRequestPermission(e => {
+-			if (e.device) {
+-				this._onDidRequestDevice(e.origin, e.device);
+-			} else {
+-				void this._onDidRequestPermission(e.origin, e.category);
+-			}
+-		}));
++		this._modelDisposables.add(this._model.onDidRequestPermission(e => this.ask(e)));
+ 		// Close any open device choosers when the model goes away.
+ 		this._modelDisposables.add(toDisposable(() => this._closeDevicePickers()));
+ 	}
+@@ -84,6 +78,15 @@ export class BrowserPermissionsFeature extends BrowserEditorContribution {
+ 		this._permissions = undefined;
+ 	}
+ 
++	/** Library: also called for a request raised while a chat showed the page, when no editor was listening. */
++	ask(e: IBrowserViewPermissionRequestEvent): void {
++		if (e.device) {
++			this._onDidRequestDevice(e.origin, e.device);
++		} else {
++			void this._onDidRequestPermission(e.origin, e.category);
++		}
++	}
++
+ 	private _closeDevicePickers(): void {
+ 		for (const picker of [...this._devicePickers.values()]) {
+ 			picker.dispose();
 diff --git a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
 index 92ede7c4b5a..91c43b7d820 100644
 --- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts

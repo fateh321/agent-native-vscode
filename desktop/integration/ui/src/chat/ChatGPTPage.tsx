@@ -1,15 +1,18 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {Maximize2,Minimize2} from 'lucide-react';
 import {api,available,query} from '../api/client';
 import {bare,ends,matching,splitAnswer} from './chatgptAnswer';
-import {PICTURE,createPlacement,pageHeight,type PageState} from './chatgptPlacement';
+import {PICTURE,createPlacement,pageHeight,type PageState,type Size} from './chatgptPlacement';
 import './chatgpt.css';
 
 // Only the desktop app can lay the real page over the chat (libraryLivePage.ts in its core).
 const host=()=>(globalThis as any).libraryPage as ((message:any)=>void)|undefined;
 export const canShowPage=()=>Boolean(host());
-// The page moves from message to message while an answer arrives: it stays maximized on the way.
-let wide='';
+// The page moves from message to message while an answer arrives: it stays maximized, or minimized, on the way. A new question
+// opens a minimized one again. Small or medium is the reader's choice for every chat.
+let wide='',hidden='';
+const SIZE='library.chatgpt.size',chosen=():Size=>{try{return localStorage.getItem(SIZE)==='small'?'small':'medium'}catch{return 'medium'}};
+type View='min'|Size|'max';
+const VIEWS:[View,string,string][]=[['min','Minimize','Hide the page, keep this line'],['small','Small','Small window'],['medium','Medium','Medium window'],['max','Maximize','Fill the chat (Esc goes back)']];
 const scroll=(url:string,place:'newest'|'keep'|'back'):Promise<unknown>=>((window as any).libraryRpc?.('placeChatGPT',{url,place})||Promise.resolve()).catch(()=>{});
 /** A page that is still loading has no answer to go to yet. */
 async function toNewest(url:string,wanted:()=>boolean){for(let i=0;i<8&&wanted()&&await scroll(url,'newest')!==true;i++)await new Promise(done=>setTimeout(done,700))}
@@ -28,18 +31,21 @@ function clear(gap:HTMLElement,r:ReturnType<typeof seen>){
 }
 function scroller(node:HTMLElement){let e=node.parentElement;while(e&&!/auto|scroll/.test(getComputedStyle(e).overflowY))e=e.parentElement;return e||document.documentElement}
 
-/** The last height: a window that takes another's place starts with it, so the chat does not shrink in between. */
-let tall=360;
+/** The pane's last height: a window that takes another's place starts with it, so the chat does not shrink in between. */
+let paneHeight=680;
 /** The live ChatGPT page inside the chat. While the chat moves or something lies over it, its last picture stands in. */
 export function ChatGPTPage({url,visible=true,onMissing}:{url:string;visible?:boolean;onMissing?:(missing:boolean)=>void}){
- const gap=useRef<HTMLDivElement>(null),[state,setState]=useState<PageState>('still'),[max,setWide]=useState(wide===url),[height,setHeight]=useState(tall),[problem,setProblem]=useState('');
- const resized=useRef(false),setMax=(on:boolean)=>{wide=on?url:'';setWide(on)},toggle=()=>{resized.current=true;void Promise.race([scroll(url,'keep'),new Promise(done=>setTimeout(done,400))]).then(()=>setMax(!max))},gone=state==='missing'||state==='elsewhere'||state==='other';
- useEffect(()=>{onMissing?.(state==='missing');if(gone)setMax(false)},[state]);
- // The page opens at the newest answer. With another size it goes back to what was read.
+ const gap=useRef<HTMLDivElement>(null),[state,setState]=useState<PageState>('still'),[view,setView]=useState<View>(()=>wide===url?'max':hidden===url?'min':chosen()),[pane,setPane]=useState(paneHeight),[problem,setProblem]=useState('');
+ const max=view==='max',min=view==='min',height=pageHeight(pane,view==='small'||max&&chosen()==='small'?'small':'medium');
+ const show=(to:View)=>{wide=to==='max'?url:'';hidden=to==='min'?url:'';if(to==='small'||to==='medium')try{localStorage.setItem(SIZE,to)}catch{}if(to==='min')setState('still');setView(to)};
+ // With another size the page goes back to what was read.
+ const resized=useRef(false),resize=(to:View)=>{if(to===view)return;resized.current=true;void Promise.race([min?undefined:scroll(url,'keep'),new Promise(done=>setTimeout(done,400))]).then(()=>show(to))},gone=!min&&(state==='missing'||state==='elsewhere'||state==='other');
+ useEffect(()=>{onMissing?.(state==='missing');if(gone&&max)show(chosen())},[state]);
+ // The page opens at the newest answer.
  const opened=useRef('');
- useEffect(()=>{if(gone)opened.current='';if(state!=='live')return;if(opened.current!==url){opened.current=url;void toNewest(url,()=>opened.current===url)}else if(resized.current){resized.current=false;void scroll(url,'back')}},[state,url,max]);
+ useEffect(()=>{if(gone)opened.current='';if(state!=='live')return;if(opened.current!==url){opened.current=url;void toNewest(url,()=>opened.current===url)}else if(resized.current){resized.current=false;void scroll(url,'back')}},[state,url,view]);
  useLayoutEffect(()=>{
-  const node=gap.current,say=host();if(!node||!say||!visible)return;
+  const node=gap.current,say=host();if(!node||!say||!visible||min)return;
   const area=scroller(node);
   // The line with the last prompt floats at the top of the chat: it steps aside for the page.
   const aside=()=>{const line=area.querySelector('.chat-sticky-prompt>button') as HTMLElement|null,r=line?.getBoundingClientRect(),g=node.parentElement!.getBoundingClientRect();if(line&&r)line.style.visibility=!max&&g.top<r.bottom&&g.bottom>r.top?'hidden':''};
@@ -47,21 +53,21 @@ export function ChatGPTPage({url,visible=true,onMissing}:{url:string;visible?:bo
   const page=createPlacement({url,say,clear:()=>{aside();return clear(node,part())},hidden:()=>document.hidden,onState:setState,
    onPicture:picture=>{node.style.backgroundImage=`url("${picture}")`;node.style.backgroundPosition=`0 ${above}px`},
    gap:()=>{const r=part();above=r.above;return {left:r.left,top:r.top,width:r.width,height:r.height,radius:max?0:11}}});
-  const fit=()=>{setHeight(tall=pageHeight((area.closest('.wb-conversation')||area).clientHeight));page.move()},hear=(event:MessageEvent)=>page.hear(event.data);
+  const fit=()=>{setPane(paneHeight=(area.closest('.wb-conversation')||area).clientHeight);page.move()},hear=(event:MessageEvent)=>page.hear(event.data);
   // A menu of the chat can open over the gap at any time. The pointer leaves the page before anyone can scroll the chat,
   // so the picture is fresh when it is needed.
   const watch=new ResizeObserver(fit),looking=setInterval(page.place,250),drawing=setInterval(page.picture,PICTURE);
   watch.observe(area);area.addEventListener('scroll',page.move,{passive:true});window.addEventListener('message',hear);document.addEventListener('mousemove',page.picture,{passive:true});
   fit();
   return()=>{area.querySelector<HTMLElement>('.chat-sticky-prompt>button')?.style.removeProperty('visibility');clearInterval(looking);clearInterval(drawing);watch.disconnect();area.removeEventListener('scroll',page.move);window.removeEventListener('message',hear);document.removeEventListener('mousemove',page.picture);page.stop(()=>{wide=''})};
- },[url,visible,max]);
- useEffect(()=>{if(!max)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();setMax(false)}};window.addEventListener('keydown',close,true);return()=>window.removeEventListener('keydown',close,true)},[max]);
+ },[url,visible,view]);
+ useEffect(()=>{if(!max)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();resize(chosen())}};window.addEventListener('keydown',close,true);return()=>window.removeEventListener('keydown',close,true)},[max]);
  const open=()=>{setProblem('');void (window as any).libraryRpc('showChatGPT',{url}).catch((e:any)=>setProblem(e?.message||'ChatGPT could not be opened.'))};
  // Maximized, it leaves its place in the chat free, so the chat does not move behind it.
  return <div className="chatgpt-place" style={max?{height:height+36}:undefined}><section className={'chatgpt-page'+(max?' is-max':'')} aria-label="ChatGPT">
-  <header><span>ChatGPT</span><small>{{elsewhere:'Open in its own tab',other:'Shown in another chat',missing:'Not open'}[state as string]||''}</small>{state==='missing'?<button type="button" onClick={open}>Open here</button>:state==='other'?<button type="button" onClick={()=>setState('still')}>Show here</button>:state!=='elsewhere'&&<button type="button" onClick={toggle}>{max?<Minimize2 size={13} aria-hidden="true"/>:<Maximize2 size={13} aria-hidden="true"/>}{max?'Back to chat':'Maximize'}</button>}</header>
+  <header><span>ChatGPT</span><small>{{elsewhere:'Open in its own tab',other:'Shown in another chat',missing:'Not open'}[state as string]||''}</small>{state==='missing'?<button type="button" onClick={open}>Open here</button>:state==='other'?<button type="button" onClick={()=>setState('still')}>Show here</button>:state!=='elsewhere'&&VIEWS.map(([to,label,title])=><button key={to} type="button" title={title} aria-pressed={view===to} onClick={()=>resize(to)}>{label}</button>)}</header>
   {problem&&<p role="alert">{problem}</p>}
-  <div ref={gap} className="chatgpt-gap" hidden={gone} style={max?undefined:{height}} onClick={()=>gap.current?.scrollIntoView({block:'nearest'})}/>
+  <div ref={gap} className="chatgpt-gap" hidden={gone||min} style={max?undefined:{height}} onClick={()=>gap.current?.scrollIntoView({block:'nearest'})}/>
  </section></div>;
 }
 
@@ -87,12 +93,13 @@ export function ChatGPTAnswer({text,folder,asking,visible,settled,render}:{text:
 
 /** The chat ChatGPT is answering in right now for this run. Kept a moment longer than the run, until the finished message has found its page. */
 export function useAsking({folder,asked,running,visible}:{folder:string;asked:boolean;running:boolean;visible:boolean}){
- const [url,setUrl]=useState('');
+ const [url,setUrl]=useState(''),shown=useRef(false);
+ useEffect(()=>{if(!running)shown.current=false},[running]);
  useEffect(()=>{if(running)return;const timer=setTimeout(()=>setUrl(''),5000);return()=>clearTimeout(timer)},[running]);
  useEffect(()=>setUrl(''),[folder]);
  useEffect(()=>{
   if(!running||!asked||!visible||!folder||!canShowPage())return;let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;
-  const look=async()=>{if(!document.hidden&&available('/api/chatgpt/page'))try{const value=await api(query('/api/chatgpt/page',{folder}));if(!stopped&&value.asking&&value.url)setUrl(value.url)}catch{}if(!stopped)timer=setTimeout(look,1500)};
+  const look=async()=>{if(!document.hidden&&available('/api/chatgpt/page'))try{const value=await api(query('/api/chatgpt/page',{folder}));if(!stopped&&value.asking&&value.url){if(!shown.current)hidden='';shown.current=true;setUrl(value.url)}}catch{}if(!stopped)timer=setTimeout(look,1500)};
   void look();return()=>{stopped=true;clearTimeout(timer)};
  },[folder,running,asked,visible]);
  return url;

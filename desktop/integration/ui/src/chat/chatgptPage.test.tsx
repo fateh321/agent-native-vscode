@@ -58,12 +58,13 @@ describe('the place of the page',()=>{
  });
 });
 describe('the window in the chat',()=>{
- it('takes most of the pane’s height',()=>{expect([500,740,920,1400].map(pageHeight)).toEqual([240,420,600,820])});
+ it('takes most of the pane’s height',()=>{const of=(size?:'small')=>[500,740,920,1400].map(pane=>pageHeight(pane,size));expect(of()).toEqual([240,420,600,820]);expect(of('small')).toEqual([240,270,450,460])});
  it('keeps the chat at its end when a size changes, not when the reader moves up',()=>{
   const before={top:2622,rest:2622,height:3326,view:704};
   expect(follows(true,{top:2302,rest:2324,height:3051,view:727},before)).toBe(true);expect(follows(true,{...before,top:2422},before)).toBe(false);
   expect(follows(false,{top:2302,rest:2324,height:3051,view:727},before)).toBe(false);expect(follows(false,{...before,top:2621},before)).toBe(true);
-  // Text streams in: a jump up is the reader's, more text below is not.
+  // Text streams in: a jump up is the reader's, more text below is not, and the end is reached where it was a moment ago.
+  expect(follows(false,{top:2622,rest:2700,height:3404,view:704},{...before,top:1900})).toBe(true);expect(follows(false,{top:2300,rest:2700,height:3404,view:704},{...before,top:1900})).toBe(false);
   expect(follows(true,{top:1900,rest:2700,height:3404,view:704},before)).toBe(false);expect(follows(true,{top:2622,rest:2700,height:3404,view:704},before)).toBe(true);
  });
  it('lets the reader go on below the window',()=>{

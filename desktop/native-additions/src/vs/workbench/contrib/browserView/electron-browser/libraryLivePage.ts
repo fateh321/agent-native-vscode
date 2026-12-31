@@ -10,11 +10,14 @@ import { CodeWindow } from '../../../../base/browser/window.js';
 import { disposableTimeout } from '../../../../base/common/async.js';
 import { encodeBase64 } from '../../../../base/common/buffer.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { IBrowserViewPermissionRequestEvent } from '../../../../platform/browserView/common/browserView.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { BrowserEditorInput } from '../common/browserEditorInput.js';
 import { IBrowserViewModel, IBrowserViewWorkbenchService } from '../common/browserView.js';
+import { BrowserEditor } from './browserEditor.js';
+import { BrowserPermissionsFeature } from './features/browserPermissionsFeature.js';
 import { BrowserOverlayManager } from './overlayManager.js';
 import { focusWebContentsViewContainer } from './webContentsViewHost.js';
 
@@ -268,6 +271,12 @@ export class LibraryLivePage extends Disposable {
 				this.keybindingService.dispatchEvent(new StandardKeyboardEvent(new KeyboardEvent('keydown', event)), this.container);
 			}
 		}));
+		this.page.add(model.onDidRequestPermission(request => {
+			// With the tab on screen, the tab has heard it as well and asks.
+			if (this.shown && !this.inTab(input)) {
+				void this.ask(input, model, request);
+			}
+		}));
 		// The chat moves with its pane, for which it hears nothing.
 		this.watch.value = disposableWindowInterval(this.targetWindow, () => {
 			if (this.shown) {
@@ -275,6 +284,14 @@ export class LibraryLivePage extends Disposable {
 			}
 		}, 150);
 		this.sync();
+	}
+
+	/** The page wants the microphone or the like. Its tab asks the user, but a tab in the background did not hear the request: it is brought to the front and told. */
+	private async ask(input: BrowserEditorInput, model: IBrowserViewModel, request: IBrowserViewPermissionRequestEvent): Promise<void> {
+		const pane = await this.editorService.openEditor(input);
+		if (pane instanceof BrowserEditor && pane.model === model) {
+			pane.getContribution(BrowserPermissionsFeature)?.ask(request);
+		}
 	}
 
 	/** Lets go of the page. It is hidden, unless its own tab shows it now. */

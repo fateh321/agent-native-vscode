@@ -51,14 +51,14 @@ import {commandCatalog,commandName,matchingCommands,slashQuery,type SlashCommand
 import {SlashPicker} from './SlashPicker';
 import {useChatActivity,markChatViewed} from '../state/activity';
 import {groupToolEvents,activityEvents,sessionStatus} from './toolEvents';
-import {liveSegments,mergeCodexMessages,runView} from './runView';
+import {liveSegments,mergeCodexMessages,promptSeq,runView} from './runView';
 import {fetchQueue,queueAction,queueFromEvents,pendingItems,queueSupported,queueLabel,withSending,withoutItem,type Queue,type QueueItem} from './runQueue';
 import {detachedState,sharedRunPatch,submittedMessages,nativeRunError} from './sharedRuns';
 import {NOTE,chatRows,claudeStatus,unrecordedThinking,currentFrom,savedTurn,splitWorkflows,withLiveTurns,type Item} from './steps';
 import {useLiveSteps} from './useLiveSteps';
 import {ChatGPTAnswer,ChatGPTPage,asksChatGPT,canShowPage,useAsking} from './ChatGPTPage';
 import {answerPart,hasAnswer,newestAnswer} from './chatgptAnswer';
-import {follows,lastWindow,passes,restOf,type Place} from './chatEnd';
+import {follows,lastWindow,passes,placeOf,restOf,type Place} from './chatEnd';
 import {BackgroundList,PlanCard,StepGroup,StepNote,WorkflowCard} from './StepViews';
 import {firstLine,isPrompt,stickyPromptIndex,userPrompts} from './userPrompts';
 import {draftRequests,sameMessage,sentLabel} from './pendingMessages';
@@ -88,8 +88,10 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
  const steerQueue=useRef(Promise.resolve()),renameSaving=useRef(false),renameCancelled=useRef(false),composing=useRef(false),compositionEnded=useRef(-Infinity),restored=useRef(false),scrollKey='library.workbench.chat-view.'+(resource.meta?.viewId||id);
  const section=useRef<HTMLElement>(null),findInput=useRef<HTMLInputElement>(null),titleInput=useRef<HTMLInputElement>(null),input=useRef<HTMLTextAreaElement>(null),fileInput=useRef<HTMLInputElement>(null),run=useRun(state.runId),scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),scrolled=useRef<Place|undefined>(undefined),past=useRef<HTMLElement|undefined>(undefined);
  // The end of the chat, or the ChatGPT window there in full view, unless the reader has gone on below it.
- const toEnd=(el:HTMLElement)=>{const page=lastWindow(el);el.scrollTop=page&&page!==past.current?restOf(el,page):el.scrollHeight},below=(el:HTMLElement)=>Math.max(0,restOf(el)-el.scrollTop);
- useLayoutEffect(()=>{const node=input.current;if(!node)return;const pane=node.closest('.wb-conversation');const resize=()=>{node.style.height='auto';const style=getComputedStyle(node),line=parseFloat(style.lineHeight)||22,padding=(parseFloat(style.paddingTop)||0)+(parseFloat(style.paddingBottom)||0),minimum=2*line+padding,cap=composerHeightLimit(line,padding,pane?.clientHeight||600,wb.preferences.composerMax);node.style.height=Math.max(minimum,Math.min(node.scrollHeight,cap))+'px';};resize();const observer=new ResizeObserver(resize);if(pane)observer.observe(pane);return()=>observer.disconnect()},[state.text,wb.preferences.composerMax]);
+ const toEnd=(el:HTMLElement)=>{const page=lastWindow(el);if(page&&past.current&&!past.current.isConnected)past.current=page;el.scrollTop=page&&page!==past.current?restOf(el,page):el.scrollHeight},below=(el:HTMLElement)=>Math.max(0,restOf(el)-el.scrollTop);
+ useLayoutEffect(()=>{const node=input.current;if(!node)return;const pane=node.closest('.wb-conversation');const resize=()=>{const area=scroll.current,top=area?.scrollTop||0;node.style.height='auto';const style=getComputedStyle(node),line=parseFloat(style.lineHeight)||22,padding=(parseFloat(style.paddingTop)||0)+(parseFloat(style.paddingBottom)||0),minimum=2*line+padding,cap=composerHeightLimit(line,padding,pane?.clientHeight||600,wb.preferences.composerMax);node.style.height=Math.max(minimum,Math.min(node.scrollHeight,cap))+'px';
+  // Measured, the box is short for a moment and the browser moves the chat up.
+  if(area&&area.scrollTop!==top)area.scrollTop=top;};resize();const observer=new ResizeObserver(resize);if(pane)observer.observe(pane);return()=>observer.disconnect()},[state.text,wb.preferences.composerMax]);
  useEffect(()=>{const keydown=(event:KeyboardEvent)=>{
   const node=section.current;if(!node)return;
   const focused=node.contains(document.activeElement)||Boolean((window as any).__LIBRARY_BOOT__?.kind==='chat'&&document.hasFocus()&&document.querySelectorAll('.wb-conversation').length===1&&document.activeElement===document.body);
@@ -147,7 +149,7 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
  // Opening a conversation starts at its latest reply. Follow later layout changes
  // (images, math and streaming), until the reader deliberately scrolls upward.
  useLayoutEffect(()=>{if(resource.meta?.panelVisible===false)return;const saved=wb.preferences.openAtLatest===false?readJson(scrollKey):null;nearBottom.current=wb.preferences.openAtLatest!==false||Boolean(saved?.bottom);restored.current=!saved||saved.bottom;const node=scroll.current;if(!node)return;let frame=0;
-  const bottom=()=>{if(nearBottom.current)toEnd(node);else if(!restored.current&&node.scrollHeight>=saved.top+node.clientHeight){restored.current=true;node.scrollTop=saved.top;}};
+  const bottom=()=>{if(nearBottom.current)toEnd(node);else if(!restored.current&&node.scrollHeight>=saved.top+node.clientHeight){restored.current=true;node.scrollTop=saved.top;}scrolled.current=placeOf(node)};
   const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(bottom);};
   const pause=()=>{nearBottom.current=false;restored.current=true;};
   const wheel=(event:WheelEvent)=>{if(event.deltaY<0&&!event.ctrlKey)pause();};
@@ -196,6 +198,9 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
  const savedTurns=useMemo(()=>new Map<any,number>(stepped?turns.map((turn:any)=>[turn,savedTurn(indexedTurns,turns,turn)]):[]),[stepped,chat,turns===indexedTurns?chat:turns]);
  const savedIndex=(turn:any):number=>stepped?savedTurns.get(turn)??-1:turns.indexOf(turn);
  const submitted=submittedMessages(turns,state.sent,run.run,run.events,state.steering),waitingSteers=submitted.filter((s:any)=>s.requestId&&s.delivery&&!s.resend);
+ // A new question's window comes into view, also for a reader who had gone on below the last one.
+ const questionsSeen=useRef(0),questions=submitted.length+(chat?.turns||[]).filter(isPrompt).length;
+ useLayoutEffect(()=>{if(questions>questionsSeen.current)past.current=undefined;questionsSeen.current=questions},[questions]);
  const handoffTitle=run.run.handoff&&(!chat||chat.key!==run.run.key)?run.run.title:undefined;
  const pendingTitle=handoffTitle||(!chat&&!known.title&&resource.draftId?run.run.title:undefined);
  const title=pendingTitle||chat?.title||known.title||resource.title||chat?.title_seed||'New conversation';
@@ -213,7 +218,9 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
  // ChatGPT's own page stands at the newest of its answers in this chat.
  const pageFolder=metadata.cwd||state.cwd,panelShown=resource.meta?.panelVisible!==false,paged=canShowPage()&&!embedded&&boundHost==='mac'&&Boolean(pageFolder)&&!search.trim();
  const askingUrl=useAsking({folder:pageFolder,asked:paged&&run.events.some(asksChatGPT),running:active,visible:panelShown}),liveAnswer=paged&&hasAnswer(view.answer),pageRow=paged&&!liveAnswer?newestAnswer(rows,Boolean(askingUrl)):-1,pagePart=pageRow<0?-1:answerPart(rows[pageRow].parts),pageSegment=liveAnswer&&segments?answerPart(segments):-1;
- const livePage=liveAnswer||Boolean(askingUrl)&&pageRow<0;
+ const askingPage=Boolean(askingUrl)&&!liveAnswer&&pageRow<0,livePage=liveAnswer||askingPage;
+ // What she sends while ChatGPT is still thinking stands below its window, like any new message.
+ const askSeq=askingPage?run.events.filter(asksChatGPT).at(-1)?.seq??Infinity:Infinity,since=above.filter((s:any)=>promptSeq(s)>askSeq);
  const withPage=(text:string,settled:boolean,markdown:(text:string)=>ReactNode)=><ChatGPTAnswer text={text} folder={pageFolder} asking={askingUrl} visible={panelShown} settled={settled} render={markdown}/>;
  // The account is worth a line only when Library chose it.
  const automaticAccount=Boolean(run.run.account_selection?.reason&&!['session_binding','configured_account','explicit_account'].includes(run.run.account_selection.reason));
@@ -398,7 +405,7 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
    const el=scroll.current;
    if(resource.meta?.panelVisible===false||!el?.clientHeight)return;
    foldOnScroll();updateSticky();
-   const page=lastWindow(el),now={top:el.scrollTop,rest:restOf(el,page),height:el.scrollHeight,view:el.clientHeight,page},before=scrolled.current;scrolled.current=now;
+   const now=placeOf(el),page=now.page,before=scrolled.current;scrolled.current=now;if(page&&past.current&&!past.current.isConnected)past.current=page;
    nearBottom.current=follows(nearBottom.current,now,before,past.current);past.current=passes(past.current,now,before);
    if(nearBottom.current&&page&&page!==past.current&&now.top>now.rest+1)toEnd(el);
    if(now.rest-now.top<120)markChatViewed({...resource,meta:{...resource.meta,ts_last:chat?.ts_last}});
@@ -408,7 +415,7 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
    {state.forkSourceKey&&<p className="chat-branch-note">Editing a branch of {chat?.title||known.title||'this conversation'}. Earlier messages are retained.</p>}
    {(existing||state.forkSourceKey)&&!chat&&!turns.length&&!loadError&&<p className="chat-loading">Loading conversation…</p>}
    {rows.map(({turn,parts,continued},i)=><Fragment key={i}><article className={'chat-turn '+(continued?'is-continued ':'')+(turn.role==='user'?'is-user':'is-assistant')+(['analysis','commentary'].includes(turn.channel)?' is-progress':'')+(turn.channel==='analysis'?' is-reasoning':'')} data-user-prompt={promptOrdinal.get(turn)}><MessageImages onOpen={setOpenImage} files={turn.attachments} chatKey={nativeKey||state.forkSourceKey}/><div className={'chat-message-body'+(!turn.text&&turn.attachments?.length&&turn.attachments.every(isImage)?' is-bare':'')}><div className="chat-role">{turn.role==='user'?'You':turn.role==='assistant'?(turn.channel==='analysis'?'Recorded reasoning':turn.channel==='commentary'?'Progress':'Assistant'):turn.role}{turn.ts&&<time dateTime={turn.ts} title={new Date(turn.ts).toLocaleString()}>{new Date(turn.ts).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</time>}</div>{(turn.role==='user'?[{text:String(turn.text||'')}]:parts).map((part,n)=>'text' in part?<Fragment key={n}>{i===pageRow&&n===pagePart?withPage(part.text,!active||i<rows.length-1,text=><Markdown text={text} host_id={boundHost} cwd={metadata.cwd||state.cwd} chat_key={nativeKey}/>):foldThinking(<Markdown searchQuery={search||resource.meta?.searchQuery} text={part.text} host_id={boundHost} cwd={metadata.cwd||state.cwd} chat_key={nativeKey}/>,turn.channel==='analysis','Show reasoning')}</Fragment>:'note' in part?<StepNote key={n} text={part.note}/>:stepGroup(part.items,turn,n))}{(turn.attachments||[]).filter((a:any)=>!isImage(a)).map((a:any,j:number)=><Markdown searchQuery={search||resource.meta?.searchQuery} key={j} text={'['+String(a.name||'Attachment').replace(/[\[\]\\]/g,'\\$&')+'](<'+(a.path?encodeURI(a.path):new URL(query('/api/attachment',{id:a.id}),location.origin).href)+'>)'} host_id={state.host_id} cwd={metadata.cwd||state.cwd} chat_key={nativeKey}/>)}</div>{turns.includes(turn)&&actions(String(turn.text||''),turn.role,savedIndex(turn))}</article>{turn.role==='user'&&parts.map((part,n)=>'items' in part?stepGroup(part.items,turn,n):'note' in part?<StepNote key={n} text={part.note}/>:null)}</Fragment>)}
-   {above.map(sentPrompt)}
+   {above.filter((s:any)=>!since.includes(s)).map(sentPrompt)}
    {busy&&state.pending?.payload?.operation==='message'&&!state.error&&<article className="chat-turn is-user"><MessageImages onOpen={setOpenImage} files={state.attachments.filter(a=>state.pending!.attachmentIds.includes(a.id))}/><div className="chat-message-body"><div className="chat-role">You</div><small role="status">Sending…</small><Markdown text={state.pending.payload.message} host_id={state.host_id} cwd={state.cwd}/></div></article>}
    {!state.runId&&(metadata.failure||turns.at(-1)?.failure)&&<RecoveryCard ultracode={state.ultracode} permissions={state.provider===providerOriginal?state.permissions:''} run={{key:nativeKey,failure:metadata.failure||turns.at(-1)?.failure}} accounts={wb.accounts} onAccounts={()=>void wb.refresh()} onRun={(next:any,events:any[])=>{ingestRun(next,events);conversations.patch(id,{runId:next.id,...(next.account_id?{account:next.account_id,nativeAccount:next.account_id,selectedAccount:next.account_id}:{}),nativeKey:next.key||nativeKey,nativeProvider:next.provider||state.provider,provider:next.provider||state.provider});void wb.refresh()}}/>}
    {!state.runId&&!live?.supported&&subagents.length>0&&<details className="chat-evidence chat-tool-group"><summary>Agent activity{subagentCount}</summary><SubagentActivity>{subagents}</SubagentActivity><CollapseActivity/></details>}
@@ -425,7 +432,8 @@ export function Conversation({resource,embedded}:{resource:Resource;embedded?:{l
     <CollapseActivity/></details>}
     {!livePage&&pending.map(answer)}
     {stepsShown&&thinking==='collapsed'&&liveThinking&&liveThinking.length<=NOTE?line?.label!=='Thinking'&&<StepNote text={liveThinking}/>:liveThinking&&thinking!=='hidden'&&<blockquote className="chat-reasoning"><div className="chat-role">Orchestrator progress</div>{foldThinking(<Markdown text={liveThinking} host_id={run.run.host_id||state.host_id} cwd={run.run.cwd||state.cwd} chat_key={run.run.key||nativeKey}/>,true,firstLine(liveThinking.split('\n\n').at(-1)||liveThinking,100))}</blockquote>}
-    {askingUrl&&!liveAnswer&&pageRow<0&&<ChatGPTPage url={askingUrl} visible={panelShown}/>}
+    {askingPage&&<ChatGPTPage url={askingUrl} visible={panelShown}/>}
+    {since.map(sentPrompt)}
     {view.answer&&(segments?segments.slice(firstText).map((part,i)=>'text' in part?<article className="chat-turn is-assistant" key={'live'+i}><div className="chat-role">{active?'Live output':run.run.provider||'Assistant'}</div>{firstText+i===pageSegment?withPage(part.text,!active,text=><Markdown text={text} host_id={run.run.host_id||state.host_id} cwd={run.run.cwd||state.cwd} chat_key={run.run.key||nativeKey}/>):<Markdown searchQuery={search||resource.meta?.searchQuery} text={part.text} host_id={run.run.host_id||state.host_id} cwd={run.run.cwd||state.cwd} chat_key={run.run.key||nativeKey}/>}{actions(part.text,'assistant')}</article>:sentPrompt(submitted[part.prompt])):<article className="chat-turn is-assistant"><div className="chat-role">{active?'Live output':run.run.provider||'Assistant'}</div>{liveAnswer&&hasAnswer(view.answer)?withPage(view.answer,!active,text=><Markdown text={text} host_id={run.run.host_id||state.host_id} cwd={run.run.cwd||state.cwd} chat_key={run.run.key||nativeKey}/>):<Markdown searchQuery={search||resource.meta?.searchQuery} text={view.answer} host_id={run.run.host_id||state.host_id} cwd={run.run.cwd||state.cwd} chat_key={run.run.key||nativeKey}/>}{actions(view.answer,'assistant')}</article>)}
     {/* Below the ChatGPT window, which fills the view and would push a question out of sight. */}
     {livePage&&pending.map(answer)}

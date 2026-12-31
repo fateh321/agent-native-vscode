@@ -3,9 +3,10 @@
 export type PageState='live'|'still'|'elsewhere'|'other'|'missing';
 export type Gap={left:number;top:number;width:number;height:number;radius:number};
 export const SETTLE=140,PICTURE=1500,HANDOVER=120;
-/** Most of the pane's height. What is left holds the title, the message box, the window's own bar and a strip to scroll the
+export type Size='small'|'medium';
+/** Medium is most of the pane's height. What is left holds the title, the message box, the window's own bar and a strip to scroll the
  * chat by. Measured on the pane, as the chat itself changes its height with every line typed. */
-export const pageHeight=(pane:number)=>Math.round(Math.max(240,Math.min(820,pane-320)));
+export const pageHeight=(pane:number,size:Size='medium')=>Math.round(Math.max(240,size==='small'?Math.min(460,pane-470):Math.min(820,pane-320)));
 type Env={url:string;say:(message:any)=>void;gap:()=>Gap;clear:()=>boolean;hidden:()=>boolean;onState:(state:PageState)=>void;onPicture:(url:string)=>void};
 let owner:object|undefined;
 export function createPlacement({url,say,gap,clear,hidden,onState,onPicture}:Env){

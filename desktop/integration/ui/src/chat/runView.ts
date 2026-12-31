@@ -118,7 +118,7 @@ function unrecordedOutput(turns:any[],events:RunEvent[],output:string,runStart?:
 }
 // Where a sent prompt sits in the run's event order: the receipt that shows the agent read it, the queue event that
 // delivered it at a turn end, or the start for the message that began the run. Not read yet: after all text so far.
-const promptSeq=(s:any):number=>s.receiptSeq??s.queueSeq??(['steer','queue'].includes(s.operation)?Infinity:-1);
+export const promptSeq=(s:any):number=>s.receiptSeq??s.queueSeq??(['steer','queue'].includes(s.operation)?Infinity:-1);
 // The live answer as text and her prompts in event order, so a steered prompt sits where the indexed transcript will
 // put it. Null when the streamed deltas do not add up to the shown answer (events cut off, or a different final text).
 export function liveSegments(events:RunEvent[],answer:string,prompts:any[]){

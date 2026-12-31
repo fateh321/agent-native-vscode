@@ -1,11 +1,11 @@
 .chatgpt-place{margin:10px 0 8px}
 .chatgpt-page{border:1px solid var(--line);border-radius:12px;background:var(--paper);overflow:clip}
-/* Maximize stays in reach while part of the page is scrolled away. */
-.chatgpt-page>header{position:sticky;top:0;z-index:1;background:var(--paper);display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 12px;font-size:12.5px;color:var(--ink)}
+/* The sizes stay in reach while part of the page is scrolled away. */
+.chatgpt-page>header{position:sticky;top:0;z-index:1;background:var(--paper);display:flex;align-items:center;gap:4px;height:34px;padding:0 6px 0 12px;font-size:12.5px;color:var(--ink)}
 .chatgpt-page>header>span{font-weight:550}
-.chatgpt-page>header>small{flex:1;color:var(--muted);font-size:11.5px}
-.chatgpt-page>header>button{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
-.chatgpt-page>header>button:hover{background:var(--rail);color:var(--ink)}
+.chatgpt-page>header>small{flex:1;margin-left:4px;color:var(--muted);font-size:11.5px}
+.chatgpt-page>header>button{padding:3px 8px;border:0;border-radius:7px;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.chatgpt-page>header>button:hover,.chatgpt-page>header>button[aria-pressed=true]{background:var(--rail);color:var(--ink)}
 .chatgpt-page>p{margin:0;padding:0 12px 10px;color:var(--danger,#b5473a);font-size:12px}
 .chatgpt-gap{border-top:1px solid var(--line);background:var(--rail) 0 0/100% auto no-repeat}
 /* It fills the chat; the round button of the pane stays free on the right. */
