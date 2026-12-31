@@ -12,6 +12,7 @@ function world({limits={},url='https://chatgpt.com/',signedIn=true,answers=[],sc
   look:()=>{script.look?.(page,log);return {path:new URL(tabs.at(-1).url).pathname,ready:true,login:!page.signedIn,robot:page.robot,box:true,draft:page.box.trim(),old:Boolean(page.old),lost:false,title:page.title||'',attached:page.files.length,send:Boolean(page.box)&&!page.stuck,busy:page.busy,uploading:false,questions:page.questions,answers:page.answers,question:page.asked??'q',answer:page.reply??page.answers.at(-1)??'',length:page.length,complete:page.complete,level:page.level,starting:Boolean(page.starting),known:page.known!==false,trouble:page.trouble}},
   mark:()=>{page.old=true},focus:()=>true,holds:text=>page.box.replace(/\s/g,'')===text.replace(/\s/g,''),clear:text=>{log.push('clear');page.files=[];if(page.box===text)page.box=''},
   press:text=>{if(page.box!==text)return false;log.push('press');clicks++;if(script.press)return script.press(page,tabs);page.sent=page.box;page.box='';page.sentFiles=page.files;page.files=[];page.questions++;page.busy=true;page.reply='';tabs.at(-1).url=URL_;let n=0;script.look=script.look||(()=>{if(++n===2){page.answers.push('new');page.reply='new';page.length=3;page.complete=false}if(n===4){page.length=9;page.complete=true;page.busy=false}});return true},
+  keep:()=>{log.push('keep')},show:newest=>{log.push(newest?'to the newest answer':'back to the place');return true},
   take:()=>({text:`Answer to ${page.sent||'the last question'}`,id:page.answers.at(-1),question:'q'}),
  };
  const tab=address=>{const t={url:address,title:'ChatGPT',close:async()=>{log.push('close tab');tabs.splice(tabs.indexOf(t),1)},startCDPSession:async()=>{
@@ -35,7 +36,7 @@ function world({limits={},url='https://chatgpt.com/',signedIn=true,answers=[],sc
  const vscode={workspace:{isTrusted:true},window:{get browserTabs(){return tabs},activeBrowserTab:undefined,openBrowserTab:async(address,options)=>{log.push((options.background?'open behind ':'open in front ')+address);return tab(address)},showInformationMessage:async text=>{log.push('tell: '+text)}}};
  const request=async(path,body)=>{if(body)reports.push(body);return script.report?await script.report(body,page,tabs):{ok:true}};
  const worker=create({vscode,request,pause:()=>new Promise(setImmediate),limits:{page:400,login:400,typed:200,calm:0,upload:200,sent:200,answer:3000,...limits}});
- return {page,log,reports,tabs,get clicks(){return clicks},ask:async job=>{await worker.run({id:'j',kind:'ask',message:'What if funding is 0?',files:[],url:'',...job});return reports.at(-1)}};
+ return {worker,page,log,reports,tabs,get clicks(){return clicks},ask:async job=>{await worker.run({id:'j',kind:'ask',message:'What if funding is 0?',files:[],url:'',...job});return reports.at(-1)}};
 }
 
 test('a question is typed behind, sent once, and the finished answer is handed back',async()=>{
@@ -137,4 +138,18 @@ test('read hands back the last answer without typing',async()=>{
 test('the page library is one self-contained script and chat addresses are recognised',()=>{
  assert.doesNotThrow(()=>new Function('return '+call('look')));assert.ok(call('holds','a"b\u2028</script>').includes(JSON.stringify('a"b\u2028</script>')));
  assert.deepEqual([URL_,URL_+'?x=1','https://chatgpt.com/g/g-abc/c/'+ID,'https://chatgpt.com/','https://chatgpt.com/c/WEB:123456789','https://evil.com/c/'+ID,undefined].map(chatId),[ID,ID,ID,'','','','']);
+});
+test('a Library chat can have its page opened, and keep its place in it',async()=>{
+ const w=world({answers:['old']});await w.worker.show(URL_);assert.deepEqual(w.log,['open behind '+URL_]);
+ assert.equal(await w.worker.place(URL_,'keep'),false);await w.worker.place(URL_,'back');assert.equal(await w.worker.place(URL_,'newest'),true);
+ assert.deepEqual(w.log.filter(x=>!x.startsWith('attach')).slice(1),['keep','back to the place','to the newest answer']);
+ assert.equal(await w.worker.place('https://chatgpt.com/c/not-open-00','keep'),false);await assert.rejects(()=>w.worker.show('https://evil.com/c/'+ID),/not a ChatGPT chat/);
+ // Open, and still asked for: it failed to load.
+ await w.worker.show(URL_);assert.equal(w.log.at(-1),'reload');assert.equal(w.tabs.length,1);
+});
+test('a chat that leads to the sign-in says so and leaves no tabs behind',async()=>{
+ const w=world();const first=w.worker.show(URL_);await new Promise(setImmediate);w.tabs[0].url='https://chatgpt.com/';await assert.rejects(first,/need to log in/);
+ const again=w.worker.show(URL_);await new Promise(setImmediate);await new Promise(setImmediate);w.tabs.at(-1).url='https://chatgpt.com/';await assert.rejects(again,/need to log in/);assert.equal(w.tabs.length,1);
+ // A tab the user moved to another chat is the user's.
+ w.tabs[0].url='https://chatgpt.com/c/cccccccc-1111';const third=w.worker.show(URL_);await third;assert.equal(w.tabs.length,2);
 });

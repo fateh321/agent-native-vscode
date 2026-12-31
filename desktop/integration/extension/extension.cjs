@@ -320,6 +320,8 @@ function activate(context){
    if(m.action==='setWorkspaceChoice'&&chatNavigationViews.has(webview))return workspaceChoice.set(m.choice);
    if(m.action==='tabIdentityReady')return vscode.commands.executeCommand('_library.refreshTabGroups');
    if(m.action==='storage'){if(!m.values||typeof m.values!=='object'||JSON.stringify(m.values).length>12000000)throw Error('Draft storage limit exceeded; keep this tab open.');await context.workspaceState.update(storageKey,m.values);return true;}
+   if(m.action==='showChatGPT'){await chatgpt.show(m.url);return true;}
+   if(m.action==='placeChatGPT')return chatgpt.place(m.url,m.place);
    if(m.action==='copy'){if(typeof m.text==='string')await vscode.env.clipboard.writeText(m.text);return true;}
    if(m.action==='open'){
     if(m.destination==='background'&&m.resource?.kind==='chat'){

@@ -54,7 +54,7 @@ function createReadCache(send,{now=Date.now,maxEntries=16,sendState,stateGap=500
  }
  return {request,invalidate};
 }
-const parallelActions=new Set(['subscribe','unsubscribe','tabIdentityReady','title','closeCommandCenter','terminal','toggleSecondarySidebar','toggleSidebar','advancedEditor','confirm','sessionDetails','models','imageResource','history','endpoint','copy']);
+const parallelActions=new Set(['subscribe','unsubscribe','tabIdentityReady','title','closeCommandCenter','terminal','toggleSecondarySidebar','toggleSidebar','advancedEditor','confirm','sessionDetails','models','imageResource','history','endpoint','copy','showChatGPT','placeChatGPT']);
 function createDispatcher(handle,preferenceWrites={settled:Promise.resolve()}){
  let mutations=Promise.resolve(),opens=Promise.resolve();
  return message=>{

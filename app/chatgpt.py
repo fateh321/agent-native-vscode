@@ -25,6 +25,7 @@ SILENT = 60      # a window that took a question reports every few seconds; afte
 LEFT = 10        # the agent's tool asks for the result every second; after this it is gone too
 BEGIN = 5        # a window that is handed a question answers at once, unless it was closed a moment ago
 KEEP = 3600
+REMEMBER = 200   # answers per project whose chat can still be found (page)
 # Kept back even inside a project: passwords and keys.
 SECRET = re.compile(r'(^|/)(\.env[^/]*|\.git|\.ssh|\.aws|\.gnupg|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)[^/]*|credentials[^/]*|[^/]*\.(pem|key|p12|pfx|keychain(-db)?))(/|$)', re.I)
 
@@ -321,13 +322,44 @@ def report(body):
                 # An empty mark: the question of ours that is still open is in the file already.
                 if job['kind'] == 'read' and (_load().get(job['folder']) or {}).get('answer') and str(body.get('question') or '').strip():
                     _save(job, 'Asked in ChatGPT', str(body['question']))
-                _save(job, 'ChatGPT' + (f' ({level})' if level else ''), answer, answer=mark)
+                row = _load().get(job['folder']) or {}
+                bare = re.sub(r'\s+', '', answer)
+                held = {'url': url or row.get('url') or '', 'head': bare[:80], 'tail': bare[-80:]}
+                _save(job, 'ChatGPT' + (f' ({level})' if level else ''), answer, answer=mark, answers=[*(row.get('answers') or []), held][-REMEMBER:])
             else:
                 job['file'] = (_load().get(job['folder']) or {}).get('file')
             _finish(job, 'done')
         elif body.get('error'):
             _finish(job, 'failed', str(body['error'])[:600])
         return {'ok': True, 'cancelled': bool(job.get('cancelled')) and not job['sent']}
+
+
+def _begins(text, answer):
+    """Whether the text starts with this short answer, alone on its lines: the agent's own words can follow below."""
+    letters = 0
+    for i, letter in enumerate(str(text or '')):
+        letters += not letter.isspace()
+        if letters == len(answer):
+            return re.sub(r'\s+', '', text[:i + 1]) == answer and bool(re.match(r'[ \t]*(\n|$)', text[i + 1:]))
+    return False
+
+
+def page(query):
+    """For a chat that shows the ChatGPT page itself: the chat being asked right now, and the one that gave the answer which
+    starts with \"head\" (without spaces), with its end, because the agent can have written more below it."""
+    try:
+        folder = _folder(query.get('folder'))
+    except Refused:
+        return {'ok': True, 'url': ''}
+    row = _load().get(folder) or {}
+    with _changed:
+        asking = next((job for job in _jobs.values() if job['folder'] == folder and job['state'] == 'running' and job['sent']), None)
+    head = re.sub(r'\s+', '', str(query.get('head') or ''))[:80]
+    found = [held for held in row.get('answers') or [] if held['head'] and (held['head'] == head or len(held['head']) < 80 and _begins(query.get('head'), held['head']))]
+    # The best first: answers can begin alike, and then the chat tells them apart by their ends.
+    found = [held for _, held in sorted(enumerate(found), key=lambda pair: (len(pair[1]['head']), pair[0]), reverse=True)][:8]
+    return {'ok': True, 'url': row.get('url') or '', 'asking': bool(asking and row.get('url')), 'stage': asking['stage'] if asking else '',
+            'answers': [{'url': held['url'], 'tail': held['tail']} for held in found if held['url']]}
 
 
 def _use(job, title):
@@ -343,5 +375,6 @@ def _use(job, title):
 ROUTES = {('POST', '/api/chatgpt/ask'): lambda handler, query, body: ask(body),
           ('GET', '/api/chatgpt/result'): lambda handler, query, body: result(query),
           ('POST', '/api/chatgpt/cancel'): lambda handler, query, body: cancel(body),
+          ('GET', '/api/chatgpt/page'): lambda handler, query, body: page(query),
           ('GET', '/api/chatgpt/work'): lambda handler, query, body: work(query),
           ('POST', '/api/chatgpt/report'): lambda handler, query, body: report(body)}

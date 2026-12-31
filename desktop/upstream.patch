@@ -4497,7 +4497,7 @@ index 268ea1ea4a0..c7eca891018 100644
  
  	setContextKeyService(scopedContextKeyService: IContextKeyService): void;
 diff --git a/src/vs/workbench/contrib/webview/browser/webviewElement.ts b/src/vs/workbench/contrib/webview/browser/webviewElement.ts
-index dbb9b44fb1d..842da544a66 100644
+index dbb9b44fb1d..88964285581 100644
 --- a/src/vs/workbench/contrib/webview/browser/webviewElement.ts
 +++ b/src/vs/workbench/contrib/webview/browser/webviewElement.ts
 @@ -40,6 +40,7 @@ import { WebviewThemeDataProvider } from './themeing.js';
@@ -4556,6 +4556,15 @@ index dbb9b44fb1d..842da544a66 100644
  			this.handleDragEvent('drag', event);
  		}));
  
+@@ -397,7 +420,7 @@ export class WebviewElement extends Disposable implements IWebviewElement, Webvi
+ 	private readonly _onDidUpdateState = this._register(new Emitter<string | undefined>());
+ 	public readonly onDidUpdateState = this._onDidUpdateState.event;
+ 
+-	private readonly _onDidFocus = this._register(new Emitter<void>());
++	protected readonly _onDidFocus = this._register(new Emitter<void>());
+ 	public readonly onDidFocus = this._onDidFocus.event;
+ 
+ 	private readonly _onDidBlur = this._register(new Emitter<void>());
 @@ -804,7 +827,11 @@ export class WebviewElement extends Disposable implements IWebviewElement, Webvi
  		this.window?.dispatchEvent(emulatedDragEvent);
  	}
@@ -4724,10 +4733,26 @@ index 6740d6b6d72..a4c7cd124f2 100644
  
  /**
 diff --git a/src/vs/workbench/contrib/webview/electron-browser/webviewElement.ts b/src/vs/workbench/contrib/webview/electron-browser/webviewElement.ts
-index 5246064170e..5abc09400ae 100644
+index 5246064170e..c093a4fa940 100644
 --- a/src/vs/workbench/contrib/webview/electron-browser/webviewElement.ts
 +++ b/src/vs/workbench/contrib/webview/electron-browser/webviewElement.ts
-@@ -67,6 +67,14 @@ export class ElectronWebviewElement extends WebviewElement {
+@@ -7,6 +7,7 @@ import { getWindow } from '../../../../base/browser/dom.js';
+ import { isAuxiliaryWindow } from '../../../../base/browser/window.js';
+ import { Delayer } from '../../../../base/common/async.js';
+ import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { toDisposable } from '../../../../base/common/lifecycle.js';
+ import { Schemas } from '../../../../base/common/network.js';
+ import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js';
+ import { IAccessibilityService } from '../../../../platform/accessibility/common/accessibility.js';
+@@ -22,6 +23,7 @@ import { ITunnelService } from '../../../../platform/tunnel/common/tunnel.js';
+ import { FindInFrameOptions, IWebviewManagerService, WebviewWebContentsId, WebviewWindowId } from '../../../../platform/webview/common/webviewManagerService.js';
+ import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+ import { IRemoteAgentService } from '../../../services/remote/common/remoteAgentService.js';
++import { LibraryLivePage } from '../../browserView/electron-browser/libraryLivePage.js';
+ import { WebviewThemeDataProvider } from '../browser/themeing.js';
+ import { WebviewInitInfo } from '../browser/webview.js';
+ import { WebviewElement } from '../browser/webviewElement.js';
+@@ -67,6 +69,27 @@ export class ElectronWebviewElement extends WebviewElement {
  
  		this._webviewMainService = ProxyChannel.toService<IWebviewManagerService>(mainProcessService.getChannel('webview'));
  
@@ -4735,6 +4760,19 @@ index 5246064170e..5abc09400ae 100644
 +			this._register(this.onMessage(({ message }) => {
 +				if (message?.type === 'libraryAudioAutoplay' && this.extension?.id.value === 'library.library-code' && this.element?.isConnected) {
 +					void this._webviewMainService.playLibraryAudio(this.findTarget, this.id).catch(onUnexpectedError);
++				}
++			}));
++		}
++
++		if (initInfo.providedViewType === 'library.conversation') {
++			// The live ChatGPT page of a Library chat. Handled here, without the extension in between, so it keeps up with the chat.
++			let page: LibraryLivePage | undefined;
++			this._register(toDisposable(() => page?.dispose()));
++			this._register(this.onMessage(({ message }) => {
++				if (message?.type === 'libraryPage' && this.extension?.id.value === 'library.library-code' && this.element) {
++					const chat = this;
++					page ??= instantiationService.createInstance(LibraryLivePage, { get element() { return chat.element; }, postMessage: message => chat.postMessage(message), focused: () => chat._onDidFocus.fire() }, getWindow(this.element));
++					page.receive(message);
 +				}
 +			}));
 +		}

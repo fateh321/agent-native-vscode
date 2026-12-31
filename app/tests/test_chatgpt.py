@@ -287,6 +287,39 @@ class ChatGPTServiceTests(unittest.TestCase):
         self.answer(job)
         self.assertEqual(self.work()['kind'], 'use')
 
+    def test_a_chat_finds_the_page_of_an_answer_and_of_a_question_on_its_way(self):
+        page = lambda head='', folder=None: chatgpt.page({'folder': str(folder or self.project), 'head': head})
+        self.assertEqual((page()['url'], page()['asking'], page(folder='/gone')), ('', False, {'ok': True, 'url': ''}))
+        job = self.ask()
+        self.work()
+        self.report(job, stage='sending')
+        self.assertFalse(page()['asking'])
+        self.report(job, sent=True, stage='thinking')
+        self.assertFalse(page()['asking'], 'a new chat has no address yet')
+        self.report(job, sent=True, stage='writing', url=URL)
+        self.assertEqual((page()['asking'], page()['stage'], page()['url']), (True, 'writing', URL))
+        answer = 'Let $f_t$ be  capped.\n\n' + 'word ' * 40 + 'The end.'
+        self.report(job, sent=True, done=True, answer=answer, answer_id='a1', url=URL)
+        self.assertEqual(page()['asking'], False)
+        self.ask('', kind='use', link='https://chatgpt.com/c/bbbbbbbb-2222')
+        self.report(self.work()['id'], done=True, title='x', url='https://chatgpt.com/c/bbbbbbbb-2222')
+        found = page('Let $f_t$ be capped.\nword word' + ' word' * 40)
+        self.assertEqual((found['url'], found['answers'][0]['url']), ('https://chatgpt.com/c/bbbbbbbb-2222', URL), 'an answer keeps its own chat')
+        self.assertTrue(found['answers'][0]['tail'].endswith('wordTheend.'))
+        self.assertEqual(page('Something else')['answers'], [])
+        for text, mark in (('Yes, it holds.', 's1'), ('\U0001f680 Lift-off: ' + 'y' * 90, 's2')):
+            job = self.ask('short')
+            self.work()
+            self.answer(job, text, mark)
+        self.assertEqual(page('Yes, it holds.\n\nMy own view: I disagree with it.')['answers'][0]['tail'], 'Yes,itholds.')
+        for other in ('Yes', 'Yes, it holds. But not always.', 'Yes, it holds.No'):
+            self.assertEqual(page(other)['answers'], [])
+        self.assertTrue(page('\U0001f680 Lift-off: ' + 'y' * 90)['answers'])
+        for end, mark in (('one', 'e1'), ('two', 'e2')):
+            self.ask('again')
+            self.answer(self.work()['id'], 'z' * 90 + end, mark)
+        self.assertEqual([held['tail'][-3:] for held in page('z' * 90)['answers']], ['two', 'one'])
+
     def test_what_cannot_be_asked_is_refused(self):
         self.assertIn('no message', self.ask('  '))
         self.assertIn('too long', self.ask('x' * (chatgpt.MAX_MESSAGE + 1)))

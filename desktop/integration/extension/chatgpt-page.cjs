@@ -45,9 +45,23 @@ function library(){
    box:Boolean(box()),draft:typed(box()).trim(),send:Boolean(send()&&!off(send())),busy:stopping(),
    attached:attached().length,uploading:loading(),questions:questions().length,answers:answers().map(idOf),
    question:asked?asked.innerText.trim():'',answer:reply?idOf(reply):'',length:reply?length(reply):0,complete:reply?complete(reply):undefined,
+   // In a narrow window there is no list of chats; a chat that shows its messages is proof enough of the account.
    // While the page starts, the level is switched off and shows another one than the user's.
-   level:(picker()?.innerText||'').trim(),starting:Boolean(picker()&&off(picker())),known:all('nav a[href*="/c/"]').length>0,
+   level:(picker()?.innerText||'').trim(),starting:Boolean(picker()&&off(picker())),known:asked!==undefined||all('nav a[href*="/c/"]').length>0,
    trouble:trouble?trouble[0].slice(0,200):''};
+ }
+ // ---- the page as a window in a Library chat: a new size moves the text, so the place that was being read is found again
+ const scroller=e=>{for(e=e?.parentElement;e;e=e.parentElement)if(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;return document.scrollingElement};
+ const HEADER=64;
+ function scrollTo(e,edge='top',from=HEADER){const area=scroller(e),top=area===document.scrollingElement?0:area.getBoundingClientRect().top;area.scrollTop+=e.getBoundingClientRect()[edge]-top-from}
+ /** Remembers what stands at the top now. */
+ function keep(){const main=document.querySelector('main')||document.body,r=main.getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,Math.max(r.top,0)+HEADER+16);window.libraryPlace=e&&main.contains(e)&&e!==main?e:undefined}
+ /** Goes back there, or else to the newest answer, or to the question that still waits for one. */
+ function show(newest){
+  const kept=window.libraryPlace;window.libraryPlace=undefined;
+  if(!newest&&kept?.isConnected&&kept.getBoundingClientRect().height<innerHeight*3){scrollTo(kept);return true}
+  // A chart stands before the text of an answer and not in it: the answer starts where the question ends.
+  const asked=questions().at(-1),answer=answers().at(-1);if(asked)answer&&after(answer,asked)&&length(answer)?scrollTo(asked,'bottom',0):scrollTo(asked);return Boolean(asked);
  }
  /** Marks this copy of the page, to tell it from the one that is loaded next. */
  function mark(){window.libraryOld=true}
@@ -111,7 +125,7 @@ function library(){
   const good=exact&&kept>=wanted.length*.6;
   return {text:good?exact:drawn,exact:Boolean(good),id:idOf(answer),question:question?.innerText.trim()||''};
  }
- return {look,mark,focus,holds,clear,press,take,markdown};
+ return {look,keep,show,mark,focus,holds,clear,press,take,markdown};
 }
 /** The text to run in the page for one of the functions above. */
 // The address is checked in the page itself: a tab can move to a sign-in page at any moment, and that is never read.

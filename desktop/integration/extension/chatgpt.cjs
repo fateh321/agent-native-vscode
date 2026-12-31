@@ -80,7 +80,7 @@ function create({vscode,request,pause=sleep,limits={}}){
    const settled=n=>{
     if(n.old||!n.box||!n.ready||n.starting){first=since=0;return false}
     const time=Date.now();first=first||time;if(n.level!==level||!since){level=n.level;since=time}
-    return time-since>=(/instant/i.test(n.level)?wait.calm*5:wait.calm)&&(n.known||time-first>=wait.calm*6);
+    return time-since>=(/instant|^$/i.test(n.level)?wait.calm*5:wait.calm)&&(n.known||time-first>=wait.calm*6);
    };
    for(;;){
     now=await look();
@@ -211,6 +211,23 @@ function create({vscode,request,pause=sleep,limits={}}){
    catch{failures++;await pause(Math.min(10000,1000*2**Math.min(failures,5)))}
   }
  }
- return {start(){if(typeof vscode.window.openBrowserTab==='function')void loop()},stop(){stopped=true},run};
+ /** Opens a chat behind the others, for a Library chat that shows the page itself. */
+ let shown;
+ async function show(url){
+  const wanted=chatId(url);if(!wanted)throw Error('This is not a ChatGPT chat.');
+  // A page that went to the sign-in or the first page instead is not left behind for each new try.
+  if(shown&&vscode.window.browserTabs.includes(shown)&&!chatId(shown.url)&&!busy.has(shown)&&shown!==vscode.window.activeBrowserTab)await Promise.resolve(shown.close()).catch(()=>{});
+  const there=vscode.window.browserTabs.some(tab=>chatId(tab.url)===wanted),tab=shown=await openTab(url);busy.delete(tab);opened.delete(tab);
+  // It is open and cannot be seen: it failed to load.
+  if(there){const hands=await control(tab);try{await hands.page('Page.reload',{})}finally{await hands.close()}return}
+  for(let i=0;i<8;i++){await pause(700);if(!vscode.window.browserTabs.includes(tab))return;if(chatId(tab.url)!==wanted)throw Error('ChatGPT did not open this chat. Look at the ChatGPT tab: you may need to log in.')}
+ }
+ /** Before and after the page gets another size in a Library chat: what was read stays in view. */
+ async function place(url,action){
+  const wanted=chatId(url),tab=wanted&&vscode.window.browserTabs.find(tab=>chatId(tab.url)===wanted);if(!tab)return false;
+  const hands=await control(tab);
+  try{return Boolean(action==='keep'?await hands.run('keep'):await hands.run('show',action==='newest'))}finally{await hands.close()}
+ }
+ return {show,place,start(){if(typeof vscode.window.openBrowserTab==='function')void loop()},stop(){stopped=true},run};
 }
 module.exports={create,control,chatId};
